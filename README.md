@@ -40,7 +40,9 @@ A from-scratch, modular 32-bit RISC-V (`RV32I`) instruction set emulator written
        |                 Address Decoder / Bus                 |
        +-------------------------------------------------------+
                    |                               |
-     [0x0000_0000 - 0x0FFF_FFFF]             [0x1000_0000]
+     [0x8000_0000 - 0x87FF_FFFF]             [0x1000_0000]
+     (128MB DRAM; low-addr alias             (MMIO UART TX)
+      at 0x0000_0000 - 0x07FF_FFFF)                |
                    v                               v
        +-----------------------+       +-----------------------+
        |   DRAM / BSS Memory   |       |   MMIO Serial UART    |
@@ -57,7 +59,7 @@ A from-scratch, modular 32-bit RISC-V (`RV32I`) instruction set emulator written
 | **Upper Immediate (U-Type)** | `lui`, `auipc` |
 | **Control Flow (B-Type/J-Type/I-Type)** | `beq`, `bne`, `blt`, `bge`, `bltu`, `bgeu`, `jal`, `jalr` |
 | **Memory Access (Load/Store)** | `lw`, `lh`, `lhu`, `lb`, `lbu`, `sw`, `sh`, `sb` |
-| **System & Memory Sync** | `ecall`, `ebreak`, `fence`, `fence.i`, CSR stubs (`zicsr`) |
+| **System, CSR & Memory Sync** | `ecall`, `ebreak`, `mret`, `fence`, `fence.i`, `Zicsr` (`csrrw/s/c`, `csrrwi/si/ci` for `mstatus`, `mtvec`, `mepc`, `mcause`) |
 
 ---
 
@@ -126,9 +128,9 @@ Test Summary: Total 42 | Passed: 42 | Failed: 0
 * **ELF32 Segment Virtual vs Physical Mapping**:
   * *Issue*: Early builds loaded `.text` sections directly at base address 0, causing segmentation faults on complex bare-metal ELF binaries with high virtual load addresses (`p_vaddr`).
   * *Resolution*: Implemented dynamic base offset normalization in `elf_loader.c`, correctly distinguishing between `p_filesz` and `p_memsz` to properly zero-initialize the `.bss` section.
-* **Modern GCC Toolchain Compatibility (`Zicsr` / `Zifencei`)**:
-  * *Issue*: Official compliance tests compiled under newer RISC-V GCC toolchains injected CSR manipulation and fence instructions (`csrr`, `fence.i`), halting the emulator with unknown opcode traps.
-  * *Resolution*: Implemented minimal architectural stubbing for `Zicsr` register access and treated `FENCE.I` as pipeline NOPs, ensuring 100% compliance without breaking unprivileged ISA constraints.
+* **Compliance Test Trap Flow & ELF Detection (`Zicsr` / `MRET` / `\x7fELF`)**:
+  * *Issue*: Official `riscv-tests` binaries (`rv32ui-p-*`) have no `.elf` file extension and rely on a Machine-mode trap round-trip (`reset_vector` -> `mret` -> test cases -> `ecall` -> `trap_vector` -> `tohost`). Extension-based detection and stubbed CSR/ECALL handling risked silently misclassifying binaries or bypassing `tohost` reporting.
+  * *Resolution*: Replaced extension checks with 4-byte `\x7fELF` magic header detection, implemented a minimal M-mode CSR and trap layer (`mstatus`, `mtvec`, `mepc`, `mcause`, `mret`, and `ecall` trap entry to `mtvec`), and added explicit `fault` tracking with negative testing so all 42/42 compliance tests are genuinely verified end-to-end.
 * **Sign-Extension in Immediate Reconstruction**:
   * *Issue*: Branch (`B-type`) and jump (`J-type`) target calculations occasionally misbehaved on negative offset targets.
   * *Resolution*: Strictly validated sign-extension routines for 12-bit and 20-bit scrambled immediate bitfields to adhere to standard RISC-V sign-propagation rules.
@@ -138,8 +140,9 @@ Test Summary: Total 42 | Passed: 42 | Failed: 0
 ## Roadmap
 
 - [x] Full RV32I unprivileged base integer instruction set support
-- [x] Standalone ELF32 parser (`PT_LOAD` segments & `tohost` communication)
+- [x] Standalone ELF32 parser (`PT_LOAD` segments, `\x7fELF` magic detection & `tohost` communication)
 - [x] MMIO serial UART for console output
+- [x] Minimal Machine-mode CSR & trap handling (`mstatus`, `mtvec`, `mepc`, `mcause`, `mret`, `ecall` -> `mtvec`)
 - [x] 100% pass rate across all 42 official `riscv-tests` (RV32UI)
 - [x] Automated GitHub Actions CI/CD regression test suite
 - [🔄] **Hardware/Software Co-Verification (Active Focus)**:
@@ -147,7 +150,7 @@ Test Summary: Total 42 | Passed: 42 | Failed: 0
   - Instruction trace generation & register-state lock-step comparison
 - [ ] **Interactive CLI Debugger**: Lightweight CLI step-by-step debugger with register dump and memory inspect commands
 - [ ] **RV32M Extension**: Implement hardware integer multiplication and division
-- [ ] **Privileged Architecture & Traps**: Basic CSR handling (`mstatus`, `mtvec`, `mepc`, `mcause`)
+- [ ] **Extended Traps & Interrupts**: Illegal-instruction/misaligned access traps and CLINT timer interrupts
 - [ ] **FPGA Deployment**: Target physical board synthesis (e.g., Cyclone IV / Artix-7)
 
 ---
