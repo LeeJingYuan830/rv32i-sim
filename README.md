@@ -83,7 +83,7 @@ sudo apt-get install -y build-essential gcc-riscv64-unknown-elf
 ```
 1. Build the Emulator
 ```bash
-git clone [https://github.com/LeeJingYuan830/rv32i-sim.git](https://github.com/LeeJingYuan830/rv32i-sim.git)
+git clone https://github.com/LeeJingYuan830/rv32i-sim.git
 cd rv32i-sim
 make
 ```
@@ -115,7 +115,6 @@ Test Summary: Total 42 | Passed: 42 | Failed: 0
 ```
 ---
 
-Markdown
 <p align="center">
   <img src="assets/demo.gif" alt="RV32I Compliance Test Demo" width="700"/>
 </p>
