@@ -22,8 +22,8 @@ int main(void) {
         0x0020A1B3,
         // 0x0C: addi x4, x0, 1          -> Expected reference value (1)
         0x00100213,
-        // 0x10: bne  x3, x4, fail_t1    -> Branch to failure if assertion fails (+0x64 -> 0x74)
-        0x06419263,
+        // 0x10: bne  x3, x4, fail_t1    -> Branch to failure if assertion fails (+0x60 -> 0x70)
+        0x06419063,
 
         // =================================================================
         // Test 2: Shift Logic & Arithmetic (SLLI / SRAI)
@@ -50,18 +50,18 @@ int main(void) {
         0x0084A023,
         // 0x34: lw   x11, 0(x9)         -> Load 32-bit word back from RAM
         0x0004A583,
-        // 0x38: bne  x8, x11, fail_t3   -> Verify read data matches written data (+0x44 -> 0x7C)
+        // 0x38: bne  x8, x11, fail_t3   -> Verify read data matches written data (+0x48 -> 0x80)
         0x04B41463,
 
         // =================================================================
         // Test 4: Control Flow & Function Call (JAL / JALR)
         // =================================================================
-        // 0x3C: jal  x1, sub_func       -> Call subroutine, save return address in x1 (ra)
-        0x044000EF,
+        // 0x3C: jal  x1, sub_func       -> Call subroutine, save return address in x1 (ra) (+0x54 -> 0x90)
+        0x054000EF,
         // 0x40: addi x12, x0, 99        -> Expected return value from subroutine
         0x06300613,
-        // 0x44: bne  x10, x12, fail_t4  -> Verify if returned a0 matches expected (+0x3C -> 0x80)
-        0x02C51E63,
+        // 0x44: bne  x10, x12, fail_t4  -> Verify if returned a0 matches expected (+0x44 -> 0x88)
+        0x04C51263,
 
         // =================================================================
         // Test 5: MMIO UART Output Loop ("PASS\n")
@@ -70,8 +70,8 @@ int main(void) {
         0x100000B7,
         // 0x4C: auipc x2, 0             -> Acquire current PC value (0x4C)
         0x00000117,
-        // 0x50: addi  x2, x2, 60        -> Compute pointer: 0x4C + 60 = 0x88 (points to "PASS\n")
-        0x03C10113,
+        // 0x50: addi  x2, x2, 76        -> Compute pointer: 0x4C + 76 = 0x98 (points to "PASS\n")
+        0x04C10113,
 
         // uart_loop:
         // 0x54: lbu   x3, 0(x2)         -> Fetch character byte
@@ -106,10 +106,22 @@ int main(void) {
         // 0x7C: ecall
         0x00000073,
 
+        // fail_t3: Memory operation failed
+        // 0x80: addi  x10, x0, 3        -> Error code 3
+        0x00300513,
+        // 0x84: ecall
+        0x00000073,
+
+        // fail_t4: Control flow / function call failed
+        // 0x88: addi  x10, x0, 4        -> Error code 4
+        0x00400513,
+        // 0x8C: ecall
+        0x00000073,
+
         // sub_func: Subroutine definition
-        // 0x80: addi  x10, x0, 99       -> Set return value in a0
+        // 0x90: addi  x10, x0, 99       -> Set return value in a0
         0x06300513,
-        // 0x84: jalr  x0, 0(x1)         -> Function return (equivalent to ret), returns to 0x40
+        // 0x94: jalr  x0, 0(x1)         -> Function return (equivalent to ret), returns to 0x40
         0x00008067
     };
 

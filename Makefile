@@ -51,15 +51,14 @@ test-elf: $(TARGET) tests/hello.elf
 	./$(TARGET) tests/hello.elf
 
 clean:
-	rm -f src/*.o $(TARGET) test.bin gen_test tests/*.elf
+	rm -f src/*.o $(TARGET) test.bin gen_test tests/*.elf tests/riscv-tests/isa/rv32ui-p-*
 
 .PHONY: all run test test-elf clean
 
 # ==============================================================================
 # RISC-V Compliance Test Suite Configuration (riscv-tests)
 # ==============================================================================
-PROJ_DIR        = $(CURDIR)
-RISCV_TEST_DIR  = $(PROJ_DIR)/tests/riscv-tests
+RISCV_TEST_DIR  = tests/riscv-tests
 RISCV_ENV_DIR   = $(RISCV_TEST_DIR)/env
 RISCV_ISA_DIR   = $(RISCV_TEST_DIR)/isa
 
@@ -97,18 +96,19 @@ test-compliance: $(TARGET) build-compliance
 	@pass=0; fail=0; total=0; \
 	for test_elf in $(COMPLIANCE_ELFS); do \
 		total=$$((total + 1)); \
-		./$(TARGET) $$test_elf > /dev/null 2>&1; \
+		output=$$(./$(TARGET) $$test_elf 2>&1); \
 		if [ $$? -eq 0 ]; then \
 			echo "[\033[32mPASS\033[0m] $$(basename $$test_elf)"; \
 			pass=$$((pass + 1)); \
 		else \
 			echo "[\033[31mFAIL\033[0m] $$(basename $$test_elf)"; \
+			echo "$$output"; \
 			fail=$$((fail + 1)); \
 		fi; \
 	done; \
 	echo "=================================================="; \
 	echo "Test Summary: Total $$total | Passed: \033[32m$$pass\033[0m | Failed: \033[31m$$fail\033[0m"; \
 	echo "=================================================="; \
-	if [ $$fail -ne 0 ]; then exit 1; fi
+	if [ $$total -eq 0 ] || [ $$fail -ne 0 ]; then exit 1; fi
 
 .PHONY: build-compliance test-compliance

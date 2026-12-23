@@ -65,9 +65,9 @@ bool load_elf(const char *filename, CPU *cpu, ELFInfo *info) {
             uint32_t memsz  = phdrs[i].p_memsz;
 
             // Remap physical address to local buffer offset
-            uint32_t offset = (paddr >= 0x80000000) ? (paddr - 0x80000000) : paddr;
+            uint32_t offset = (paddr >= DRAM_BASE) ? (paddr - DRAM_BASE) : paddr;
 
-            if (offset + memsz > MEM_SIZE) {
+            if (offset > MEM_SIZE || memsz > MEM_SIZE - offset) {
                 printf("[ELF] Error: Segment at 0x%08X exceeds allocated buffer\n", paddr);
                 free(phdrs);
                 fclose(fp);
@@ -115,7 +115,7 @@ bool load_elf(const char *filename, CPU *cpu, ELFInfo *info) {
 
     /* Locate SHT_SYMTAB section and its linked string table */
     for (int i = 0; i < ehdr.e_shnum; i++) {
-        if (shdrs[i].sh_type == SHT_SYMTAB) {
+        if (shdrs[i].sh_type == SHT_SYMTAB && shdrs[i].sh_link < ehdr.e_shnum) {
             symtab_shdr = &shdrs[i];
             strtab_shdr = &shdrs[shdrs[i].sh_link];
             break;
@@ -125,27 +125,32 @@ bool load_elf(const char *filename, CPU *cpu, ELFInfo *info) {
     if (symtab_shdr && strtab_shdr) {
         /* Read associated string table containing symbol names */
         char *strtab = malloc(strtab_shdr->sh_size);
-        fseek(fp, strtab_shdr->sh_offset, SEEK_SET);
-        if (fread(strtab, 1, strtab_shdr->sh_size, fp) == strtab_shdr->sh_size) {
-            /* Read complete symbol array */
-            int sym_count = symtab_shdr->sh_size / sizeof(Elf32_Sym);
-            Elf32_Sym *syms = malloc(symtab_shdr->sh_size);
-            fseek(fp, symtab_shdr->sh_offset, SEEK_SET);
-
-            if (fread(syms, sizeof(Elf32_Sym), sym_count, fp) == (size_t)sym_count) {
-                /* Search for the compliance test communication anchor 'tohost' */
-                for (int i = 0; i < sym_count; i++) {
-                    const char *name = &strtab[syms[i].st_name];
-                    if (strcmp(name, "tohost") == 0) {
-                        info->tohost_addr = syms[i].st_value;
-                        printf("[ELF] Symbol located: 'tohost' -> 0x%08X\n", info->tohost_addr);
-                        break;
+        if (strtab) {
+            fseek(fp, strtab_shdr->sh_offset, SEEK_SET);
+            if (fread(strtab, 1, strtab_shdr->sh_size, fp) == strtab_shdr->sh_size) {
+                /* Read complete symbol array */
+                size_t sym_count = symtab_shdr->sh_size / sizeof(Elf32_Sym);
+                Elf32_Sym *syms = malloc(symtab_shdr->sh_size);
+                if (syms) {
+                    fseek(fp, symtab_shdr->sh_offset, SEEK_SET);
+                    if (fread(syms, sizeof(Elf32_Sym), sym_count, fp) == sym_count) {
+                        /* Search for the compliance test communication anchor 'tohost' */
+                        for (size_t i = 0; i < sym_count; i++) {
+                            if (syms[i].st_name < strtab_shdr->sh_size) {
+                                const char *name = &strtab[syms[i].st_name];
+                                if (strcmp(name, "tohost") == 0) {
+                                    info->tohost_addr = syms[i].st_value;
+                                    printf("[ELF] Symbol located: 'tohost' -> 0x%08X\n", info->tohost_addr);
+                                    break;
+                                }
+                            }
+                        }
                     }
+                    free(syms);
                 }
             }
-            free(syms);
+            free(strtab);
         }
-        free(strtab);
     }
 
     free(shdrs);
